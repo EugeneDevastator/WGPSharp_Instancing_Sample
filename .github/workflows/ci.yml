@@ -100,7 +100,7 @@ jobs:
       - name: Upload NativeAOT binary
         uses: actions/upload-artifact@v4
         with:
-          name: InstancedQuads-${{ matrix.rid }}
+          name: desktop-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}
           if-no-files-found: error
 
@@ -164,6 +164,89 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: InstancedQuads-${{ matrix.rid }}-apk
+          name: android-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}/*-Signed.apk
           if-no-files-found: error
+
+  # Republish every artifact into one overwritable "latest" release.
+  # The release and its tag are deleted and recreated on each push to main,
+  # so https://github.com/<owner>/<repo>/releases/tag/latest always points at
+  # the newest successful build.
+  release:
+    name: release / latest
+    needs: [build, aot, android]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist/raw
+
+      - name: Package release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/assets
+
+          # Desktop: one zip per RID, symbols removed to keep downloads small.
+          for dir in dist/raw/desktop-*/; do
+            rid=${dir#dist/raw/desktop-}
+            rid=${rid%/}
+            find "$dir" -name '*.pdb' -delete
+            (cd "$dir" && zip -q -r -9 "../../assets/InstancedQuads-${rid}.zip" .)
+          done
+
+          # Android: rename to a stable, friendly asset name.
+          for dir in dist/raw/android-*/; do
+            rid=${dir#dist/raw/android-}
+            rid=${rid%/}
+            apk=$(ls "$dir"/*-Signed.apk | head -n1)
+            cp "$apk" "dist/assets/InstancedQuads-${rid}.apk"
+          done
+
+          (cd dist/assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist/assets
+
+      - name: Publish "latest" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # Remove the previous release and tag, if any. Failures are fine on
+          # the very first run (nothing to delete).
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/latest" >/dev/null 2>&1 || true
+
+          gh release create latest \
+            --target "$GITHUB_SHA" \
+            --title "Latest build (${GITHUB_SHA::7})" \
+            --notes "$(cat <<EOF
+          Automated build of commit ${GITHUB_SHA} on $(date -u +%Y-%m-%dT%H:%MZ).
+
+          | Platform | Asset |
+          | --- | --- |
+          | Windows x64 / arm64 | InstancedQuads-win-*.zip |
+          | Linux x64 / arm64 | InstancedQuads-linux-*.zip |
+          | macOS x64 / arm64 | InstancedQuads-osx-*.zip |
+          | Android arm64 / x64 | InstancedQuads-android-*.apk |
+
+          Run:
+          - Windows: unzip and run InstancedQuads.exe
+          - Linux: unzip and run ./InstancedQuads
+          - macOS: unzip and run ./InstancedQuads (remove the quarantine attribute if Gatekeeper blocks it)
+          - Android: adb install -r InstancedQuads-android-arm64.apk (Android 8.0+, Vulkan)
+
+          All desktop builds are self-contained NativeAOT binaries (no .NET runtime needed).
+          This release and the latest tag are replaced on every push to main.
+          EOF
+          )" \
+            dist/assets/*

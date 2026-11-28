@@ -126,7 +126,7 @@ the APK to the device and open it.
 
 ## GitHub Actions
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) has three jobs:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) has four jobs:
 
 1. **build** — restores and builds the desktop solution on `ubuntu-latest`,
    `windows-latest` and `macos-latest`.
@@ -136,6 +136,22 @@ the APK to the device and open it.
 3. **android** — installs the Android workload and publishes APKs for
    `android-arm64` and `android-x64`. Each APK is checked for the Dawn Android
    `.so`, the AOT-compiled app assemblies, and a valid signature, then uploaded.
+4. **release** — runs after all of the above succeed on a push to `main` (or a
+   manual `workflow_dispatch`) and republishes everything into a single,
+   overwritable [`latest` release](../../releases/tag/latest):
+
+   | Asset | Contents |
+   | --- | --- |
+   | `InstancedQuads-win-x64.zip` / `-win-arm64.zip` | NativeAOT exe + SDL3 + Dawn |
+   | `InstancedQuads-linux-x64.zip` / `-linux-arm64.zip` | NativeAOT binary + SDL3 + Dawn |
+   | `InstancedQuads-osx-x64.zip` / `-osx-arm64.zip` | NativeAOT binary + SDL3 + Dawn |
+   | `InstancedQuads-android-arm64.apk` / `-android-x64.apk` | installable APK |
+   | `SHA256SUMS.txt` | checksums |
+
+   The `latest` release and its tag are deleted and recreated on every run, so
+   the release URL stays stable and always points at the newest successful
+   build. `concurrency: release-latest` keeps two runs from racing. PDBs are
+   stripped from the desktop zips.
 
 ## Platform notes
 
