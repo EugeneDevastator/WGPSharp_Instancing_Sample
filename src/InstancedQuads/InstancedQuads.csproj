@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>InstancedQuads</AssemblyName>
+    <RootNamespace>InstancedQuads</RootNamespace>
+
+    <!-- `dotnet publish -r <rid>` produces a NativeAOT binary by default. -->
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <OptimizationPreference>Speed</OptimizationPreference>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Native Dawn binaries for win/linux/osx (x64 + arm64) are bundled in the package. -->
+    <PackageReference Include="WebGPUSharp" Version="0.5.8" />
+    <!-- Native SDL3 binaries for win/linux/osx (x64 + arm64) are bundled in the package. -->
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\quads.wgsl" LogicalName="quads.wgsl" />
+    <EmbeddedResource Include="Shaders\text.wgsl" LogicalName="text.wgsl" />
+  </ItemGroup>
+
+</Project>

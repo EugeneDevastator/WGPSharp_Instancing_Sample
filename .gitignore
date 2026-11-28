@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Test / coverage
+TestResults/
+coverage*.xml
+
+# OS noise
+.DS_Store
+Thumbs.db

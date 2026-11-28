@@ -1,0 +1,105 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  # Compile the same source on every desktop OS. This is the fast feedback job.
+  build:
+    name: build / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore WGPSharp.slnx
+
+      - name: Build (Release)
+        run: dotnet build WGPSharp.slnx -c Release --no-restore
+
+  # Produce real NativeAOT binaries for every RID that WebGPUSharp ships Dawn for.
+  # Each RID is built on a matching-architecture hosted runner, because NativeAOT
+  # needs the platform linker (MSVC / clang / Xcode) and the target runtime pack.
+  aot:
+    name: aot / ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: windows-11-arm
+            rid: win-arm64
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+          - os: macos-15-intel
+            rid: osx-x64
+          - os: macos-latest
+            rid: osx-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # NativeAOT on Linux links with clang and needs zlib headers.
+      - name: Install NativeAOT prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish NativeAOT
+        run: >
+          dotnet publish src/InstancedQuads/InstancedQuads.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          -o artifacts/${{ matrix.rid }}
+
+      # Prove the output is actually a self-contained native binary and not a
+      # framework-dependent app: Dawn and SDL3 must sit next to the executable.
+      - name: Verify native payload
+        shell: bash
+        run: |
+          set -e
+          ls -la artifacts/${{ matrix.rid }}
+          test -f artifacts/${{ matrix.rid }}/webgpu_dawn.*
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f artifacts/${{ matrix.rid }}/SDL3.dll
+            test -f artifacts/${{ matrix.rid }}/InstancedQuads.exe
+          else
+            test -f artifacts/${{ matrix.rid }}/InstancedQuads
+          fi
+
+      - name: Upload NativeAOT binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: InstancedQuads-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}
+          if-no-files-found: error
