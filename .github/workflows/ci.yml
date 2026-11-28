@@ -15,7 +15,7 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
-  # Compile the same source on every desktop OS. This is the fast feedback job.
+  # Compile the desktop source on every OS. Fast feedback job.
   build:
     name: build / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -39,9 +39,9 @@ jobs:
       - name: Build (Release)
         run: dotnet build WGPSharp.slnx -c Release --no-restore
 
-  # Produce real NativeAOT binaries for every RID that WebGPUSharp ships Dawn for.
-  # Each RID is built on a matching-architecture hosted runner, because NativeAOT
-  # needs the platform linker (MSVC / clang / Xcode) and the target runtime pack.
+  # NativeAOT binaries for every desktop RID that WebGPUSharp ships Dawn for.
+  # Each RID is built on a matching-architecture runner because NativeAOT needs
+  # the platform linker (MSVC / clang / Xcode) and the target runtime pack.
   aot:
     name: aot / ${{ matrix.rid }}
     runs-on: ${{ matrix.os }}
@@ -102,4 +102,68 @@ jobs:
         with:
           name: InstancedQuads-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}
+          if-no-files-found: error
+
+  # Android APKs (debug-signed, installable). WebGPUSharp has no Android Dawn
+  # binaries, so the native library comes from Olve.WebGPU.Native.
+  android:
+    name: android / ${{ matrix.rid }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid:
+          - android-arm64
+          - android-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Android workload
+        run: sudo -E env "PATH=$PATH" dotnet workload install android
+
+      - name: Publish APK
+        run: >
+          dotnet publish src/InstancedQuads.Android/InstancedQuads.Android.csproj
+          -c Release
+          -f net10.0-android36.0
+          -r ${{ matrix.rid }}
+          -o artifacts/${{ matrix.rid }}
+
+      - name: Verify APK contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=$(ls artifacts/${{ matrix.rid }}/*-Signed.apk | head -n1)
+          echo "APK: $apk"
+          ls -lh artifacts/${{ matrix.rid }}
+
+          if [ "${{ matrix.rid }}" = "android-arm64" ]; then
+            abi=arm64-v8a
+          else
+            abi=x86_64
+          fi
+
+          # The Dawn Android binary and AOT-compiled app assemblies must be in the APK.
+          unzip -l "$apk" | grep "lib/$abi/libwebgpu_dawn.so"
+          unzip -l "$apk" | grep "lib/$abi/libaot-InstancedQuads.Core.dll.so"
+
+          # Guard against NuGet's android-arm64 -> linux-arm64 RID fallback
+          # smuggling the glibc Dawn build into the APK.
+          if unzip -l "$apk" | grep -q "lib/$abi/webgpu_dawn.so"; then
+            echo "Unexpected Linux Dawn binary in the APK"
+            exit 1
+          fi
+
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          "$build_tools/apksigner" verify --print-certs "$apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: InstancedQuads-${{ matrix.rid }}-apk
+          path: artifacts/${{ matrix.rid }}/*-Signed.apk
           if-no-files-found: error

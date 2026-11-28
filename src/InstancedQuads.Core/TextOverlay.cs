@@ -168,7 +168,13 @@ internal sealed class TextOverlay
         });
     }
 
-    public void Draw(RenderPassEncoder pass, uint width, uint height, double fps, int quadCount)
+    public void Draw(
+        RenderPassEncoder pass,
+        uint width,
+        uint height,
+        double fps,
+        int quadCount,
+        string controlsLine)
     {
         if (width == 0 || height == 0)
         {
@@ -179,7 +185,7 @@ internal sealed class TextOverlay
         [
             FormattableString.Invariant($"FPS {fps:0}"),
             FormattableString.Invariant($"{quadCount:N0} quads"),
-            "A = +1000   D = -1000   ESC = quit",
+            controlsLine,
         ];
 
         _instanceCount = 0;

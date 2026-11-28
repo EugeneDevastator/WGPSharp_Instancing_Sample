@@ -15,16 +15,16 @@ internal sealed unsafe class GpuApp : IDisposable
     private readonly Adapter _adapter;
     private readonly Device _device;
     private readonly Queue _queue;
-    private readonly QuadRenderer _renderer;
-    private readonly TextOverlay _textOverlay;
-    private readonly QuadSimulation _simulation = new();
+    private readonly QuadScene _scene;
     private readonly TextureFormat _surfaceFormat;
     private readonly nint _metalView;
 
     private uint _width;
     private uint _height;
 
-    public int QuadCount => _simulation.Count;
+    private const string Controls = "A = +1000   D = -1000   ESC = quit";
+
+    public int QuadCount => _scene.Count;
 
     public GpuApp(SDL_Window* window)
     {
@@ -65,20 +65,19 @@ internal sealed unsafe class GpuApp : IDisposable
         _surfaceFormat = capabilities.Formats[0];
         ConfigureSurface();
 
-        _renderer = new QuadRenderer(_device, _queue, _surfaceFormat);
-        _textOverlay = new TextOverlay(_device, _queue, _surfaceFormat);
+        _scene = new QuadScene(_device, _queue, _surfaceFormat);
     }
 
     public int AddQuads(int count)
     {
-        var total = _simulation.Add(count);
+        var total = _scene.AddQuads(count);
         Console.WriteLine($"  quads: {total:N0}");
         return total;
     }
 
     public int RemoveQuads(int count)
     {
-        var total = _simulation.Remove(count);
+        var total = _scene.RemoveQuads(count);
         Console.WriteLine($"  quads: {total:N0}");
         return total;
     }
@@ -95,50 +94,8 @@ internal sealed unsafe class GpuApp : IDisposable
         ConfigureSurface();
     }
 
-    public void Frame(float dt, double fps)
-    {
-        _simulation.Update(dt);
-
-        if (_simulation.Count > 0)
-        {
-            _renderer.Upload(_simulation.Quads);
-        }
-
-        var surfaceTexture = _surface.GetCurrentTexture();
-        var texture = surfaceTexture.Texture;
-        if (texture is null)
-        {
-            return;
-        }
-
-        var view = texture.CreateView();
-        if (view is null)
-        {
-            return;
-        }
-
-        var encoder = _device.CreateCommandEncoder();
-        var pass = encoder.BeginRenderPass(new RenderPassDescriptor
-        {
-            ColorAttachments =
-            [
-                new RenderPassColorAttachment
-                {
-                    View = view,
-                    LoadOp = LoadOp.Clear,
-                    StoreOp = StoreOp.Store,
-                    ClearValue = new Color(0.08f, 0.08f, 0.10f, 1f),
-                },
-            ],
-        });
-
-        _renderer.Draw(pass, _simulation.Count);
-        _textOverlay.Draw(pass, _width, _height, fps, _simulation.Count);
-
-        pass.End();
-        _queue.Submit(encoder.Finish());
-        _surface.Present();
-    }
+    public void Frame(float dt, double fps) =>
+        _scene.Frame(_surface, _width, _height, dt, fps, Controls);
 
     private void ConfigureSurface()
     {

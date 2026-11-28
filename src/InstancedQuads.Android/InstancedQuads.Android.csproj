@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
+    <RootNamespace>InstancedQuads.Android</RootNamespace>
+    <AssemblyName>InstancedQuads.Android</AssemblyName>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+
+    <ApplicationId>dev.webgpusharp.instancedquads</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+
+    <!-- The APK hosts a native WebGPU surface, so keep the font/render loop AOT-friendly. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\InstancedQuads.Core\InstancedQuads.Core.csproj" />
+
+    <!--
+      Keep WebGpuSharp.dll, but drop the win/linux/osx Dawn natives. Because
+      android-arm64 falls back to linux-arm64 in the portable RID graph, NuGet
+      would otherwise pack the glibc Dawn build into lib/arm64-v8a as well.
+    -->
+    <PackageReference Include="WebGPUSharp" Version="0.5.8" ExcludeAssets="native" />
+
+    <!--
+      WebGPUSharp 0.5.8 does not ship Android Dawn binaries. This community
+      package provides Dawn's libwebgpu_dawn.so for android-arm64 / android-x64.
+      Only the native asset is used; the managed bindings are excluded.
+    -->
+    <PackageReference Include="Olve.WebGPU.Native"
+                      Version="0.2.2"
+                      GeneratePathProperty="true"
+                      ExcludeAssets="all"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'android-arm64'">
+    <AndroidNativeLibrary Include="$(PkgOlve_WebGPU_Native)\runtimes\android-arm64\native\libwebgpu_dawn.so" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'android-x64'">
+    <AndroidNativeLibrary Include="$(PkgOlve_WebGPU_Native)\runtimes\android-x64\native\libwebgpu_dawn.so" />
+  </ItemGroup>
+
+</Project>

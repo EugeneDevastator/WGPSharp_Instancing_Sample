@@ -13,15 +13,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Native Dawn binaries for win/linux/osx (x64 + arm64) are bundled in the package. -->
-    <PackageReference Include="WebGPUSharp" Version="0.5.8" />
     <!-- Native SDL3 binaries for win/linux/osx (x64 + arm64) are bundled in the package. -->
     <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+    <!-- Native Dawn binaries for win/linux/osx (x64 + arm64) are bundled in the package. -->
+    <PackageReference Include="WebGPUSharp" Version="0.5.8" />
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Shaders\quads.wgsl" LogicalName="quads.wgsl" />
-    <EmbeddedResource Include="Shaders\text.wgsl" LogicalName="text.wgsl" />
+    <ProjectReference Include="..\InstancedQuads.Core\InstancedQuads.Core.csproj" />
   </ItemGroup>
 
 </Project>

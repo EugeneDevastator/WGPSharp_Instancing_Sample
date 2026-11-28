@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/InstancedQuads.Core/InstancedQuads.Core.csproj" />
     <Project Path="src/InstancedQuads/InstancedQuads.csproj" />
   </Folder>
 </Solution>
